@@ -4,6 +4,7 @@
     "MMPAY_API_BASE_URL": "https://ezapi.myanmyanpay.com",
     "MMPAY_APP_ID": "MM96772071",
     "MMPAY_MODE": "sandbox",
+    "MMPAY_PUBLISHABLE_KEY": "pk_test_2fc03c0acf0bdf35744b96cd6561f7c727388b1d4bb9445f3477c81e99ccfd81",
     "MMPAY_SECRET_KEY": "sk_test_3d64955029b7b2ced5c0c67202749024ea8173871562f653a8c65e281dc4f7a7",
     "PUBLIC_URL": "https://ideabase.acm-mm2010.workers.dev",
     "SUPABASE_SERVICE_ROLE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpvcWN5Z211aWZreGZwZ2ZqdXBuIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5ODIzNjc5MSwiZXhwIjoyMTEzODEyNzkxfQ.UOIj92jtN2EBqU-UA-qtC_Z_VYvytFU4ee5GDcuOzkU",
