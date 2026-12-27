@@ -3,10 +3,9 @@ import { Navigate } from 'react-router-dom';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { T, errorText } from '../lib/errors';
-import type { Profile, PaymentSubmission } from '../types/database';
+import type { Profile } from '../types/database';
 
-type Latest = Pick<PaymentSubmission, 'status' | 'admin_note'>;
-type State = { loading: boolean; profile?: Profile; latest?: Latest; error?: string };
+type State = { loading: boolean; profile?: Profile; error?: string };
 const Auth = createContext<State & { refresh: () => Promise<void> }>({ loading: true, refresh: async () => {} });
 export const useAuth = () => useContext(Auth);
 
@@ -19,16 +18,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const s = session.current;
     if (!s) return set({ loading: false });
     set(prev => prev.profile?.id === s.user.id ? prev : { loading: true });
-    const [p, sub] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', s.user.id).single(),
-      supabase.from('payment_submissions').select('status,admin_note').eq('user_id', s.user.id)
-        .order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    ]);
+    const p = await supabase.from('profiles').select('*').eq('id', s.user.id).single();
     if (id !== run.current) return; // a newer request replaced this one
-    const failed = p.error || sub.error;
+    const failed = p.error;
     // Keep the last good data if a background refresh fails.
     if (failed) return set(prev => ({ ...prev, loading: false, error: errorText(failed, T.load) }));
-    set({ loading: false, profile: p.data ?? undefined, latest: sub.data ?? undefined });
+    set({ loading: false, profile: p.data ?? undefined });
   }, []);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => {
@@ -49,18 +44,17 @@ async function logout() {
 }
 
 const daysLeft = (p: Profile) => p.pass_expires_at ? Math.ceil((Date.parse(p.pass_expires_at) - Date.now()) / 864e5) : 0;
-export function homeFor(p: Profile, latest?: Latest) {
-  if (p.is_admin || daysLeft(p) > 0) return '/feed';
-  return latest?.status === 'pending' ? '/pending' : '/paywall';
+export function homeFor(p: Profile) {
+  return p.is_admin || daysLeft(p) > 0 ? '/feed' : '/paywall';
 }
 
-export default function ProtectedRoute({ need, children }: { need: 'pass' | 'paywall' | 'pending' | 'admin'; children: ReactNode }) {
-  const { loading, profile: p, latest, error, refresh } = useAuth();
+export default function ProtectedRoute({ need, children }: { need: 'pass' | 'paywall' | 'admin'; children: ReactNode }) {
+  const { loading, profile: p, error, refresh } = useAuth();
   if (loading) return <main className="muted" role="status">{T.loading}</main>;
   if (!p) return error
     ? <main><Retry text={error} onRetry={refresh} /><button className="link" onClick={logout}>Logout</button></main>
     : <Navigate to="/" replace />;
-  const home = homeFor(p, latest);
+  const home = homeFor(p);
   const ok = need === 'admin' ? p.is_admin : need === 'pass' ? home === '/feed' : home === '/' + need;
   if (!ok) return <Navigate to={home} replace />;
   const days = daysLeft(p);

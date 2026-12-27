@@ -1,8 +1,8 @@
 {
   "name": "ideabase",
-  "compatibility_date": "2026-12-27",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/webhooks/*"] },
+  "vars": { "MMPAY_MODE": "sandbox", "PUBLIC_URL": "https://ideabase.acm-mm2010.workers.dev", "MMPAY_API_BASE_URL": "https://ezapi.myanmyanpay.com" }
 }

@@ -5,10 +5,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:payments": "esbuild worker/index.ts --bundle --platform=node --format=esm --outfile=test/.worker.mjs && node test/payments.test.mjs",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "@mmpay/sdk": "1.1.7",
     "@supabase/supabase-js": "^2.45.0",
+    "qrcode": "1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^9.1.0",
@@ -16,6 +20,9 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.20.8",
+    "@types/qrcode": "^1.5.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

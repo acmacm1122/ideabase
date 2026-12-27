@@ -6,14 +6,14 @@ import { useAuth, homeFor, Retry } from '../components/ProtectedRoute';
 
 export default function Landing() {
   const [showPw, setShowPw] = useState(false);
-  const { loading, profile, latest, error: authError, refresh } = useAuth();
+  const { loading, profile, error: authError, refresh } = useAuth();
   const [up, setUp] = useState(false);
   const [msg, setMsg] = useState(() => /[?&#]error=/.test(location.search + location.hash) ? T.auth : '');
   const [busy, setBusy] = useState(false);
   const email = useRef<HTMLInputElement>(null);
   useEffect(() => { const reset = () => setBusy(false); addEventListener('pageshow', reset); return () => removeEventListener('pageshow', reset); }, []);
   if (loading) return <main className="muted" role="status">{T.loading}</main>;
-  if (profile) return <Navigate to={homeFor(profile, latest)} replace />;
+  if (profile) return <Navigate to={homeFor(profile)} replace />;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const f = new FormData(e.currentTarget);
     const cred = { email: String(f.get('email')), password: String(f.get('password')) };

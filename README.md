@@ -1,3 +1,5 @@
+> **Payments changed:** the app now uses MyanMyanPay MMQR on a Cloudflare Worker. See `PAYMENTS.md`; it replaces the Pages and manual-payment notes below.
+
 # IDEABASE — Independent Business Journal
 
 A paid business-ideas and research publication founded by **AMEMEHTUN**.

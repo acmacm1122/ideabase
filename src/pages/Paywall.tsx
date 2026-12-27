@@ -1,93 +1,61 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
-import { wallets } from '../components/PaymentLogos';
-import { T, errorText } from '../lib/errors';
 import { useAuth } from '../components/ProtectedRoute';
 
-const Step = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => <section className="step"><h2><b>{n}</b>{title}</h2>{children}</section>;
+type Order = { id: string; status: string; qr: string | null; expires_at: string; environment: string };
+async function api(path = '', method = 'GET'): Promise<Order> {
+  const token = (await supabase.auth.getSession()).data.session?.access_token;
+  const res = await fetch('/api/payments' + path, { method, headers: { Authorization: `Bearer ${token}` } });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body) throw new Error(body?.error ?? 'Payment service is unavailable. Try again.');
+  return body;
+}
 
 export default function Paywall() {
-  const { profile, latest, refresh, error: authError } = useAuth();
-  const [msg, setMsg] = useState('');
+  const { refresh } = useAuth();
+  const [order, setOrder] = useState<Order>();
+  const [img, setImg] = useState('');
+  const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [method, setMethod] = useState('');
-  const [txn, setTxn] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState('');
-  const [confirm, setConfirm] = useState(false);
-  const [copied, setCopied] = useState('');
-  const w = wallets.find(x => x.file === method);
-  const copy = (v: string) => navigator.clipboard.writeText(v).then(() => setCopied(v)).catch(() => setMsg('Could not copy. Press and hold the number instead.'));
-  const pick = (f?: File) => {
-    URL.revokeObjectURL(preview);
-    setFile(f ?? null); setPreview(f ? URL.createObjectURL(f) : ''); setMsg('');
+  const [msg, setMsg] = useState('');
+  const open = order?.status === 'PENDING';
+  const run = async (fn: () => Promise<Order>) => {
+    setBusy(true); setMsg('');
+    try { setOrder(await fn()); } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
   };
-  function review(e: FormEvent) {
-    e.preventDefault();
-    if (!w) return setMsg('Step 2: choose KBZPay or WavePay.');
-    if (!txn.trim()) return setMsg('Step 4: enter the transaction reference.');
-    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) return setMsg('Step 4: choose a JPG, PNG or WEBP screenshot of 5MB or less.');
-    setMsg(''); setConfirm(true);
-  }
-  async function send() {
-    if (!profile || !file || !w) return;
-    setBusy(true);
-    const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const)[file.type as 'image/jpeg' | 'image/png' | 'image/webp'];
-    if (!ext) { setMsg('Unsupported image format. Please use JPG, PNG or WEBP.'); setBusy(false); return; }
-    const path = `${profile.id}/${crypto.randomUUID()}.${ext}`;
-    const up = await supabase.storage.from('payment-screenshots').upload(path, file);
-    let problem = up.error ? errorText(up.error, T.upload) : '';
-    if (!problem) {
-      const { error } = await supabase.from('payment_submissions').insert({ user_id: profile.id, method: w.file, txn_ref: txn.trim(), screenshot_path: path });
-      if (error) problem = errorText(error, T.save);
-      else await refresh();
-    }
-    setMsg(problem); setBusy(false); setConfirm(false);
-  }
+  useEffect(() => { setImg(''); if (order?.qr) QRCode.toDataURL(order.qr, { width: 560, margin: 2 }).then(setImg); }, [order?.qr]);
+  useEffect(() => {
+    if (!order || !open) return;
+    const tick = () => setLeft(Math.max(0, Math.round((Date.parse(order.expires_at) - Date.now()) / 1000)));
+    // The server decides the status. The browser only reads it.
+    const check = () => api('/' + order.id).then(o => { setOrder(o); if (o.status === 'PAID') refresh(); }).catch(() => {});
+    tick();
+    const timers = [setInterval(tick, 1000), setInterval(check, 4000)];
+    return () => timers.forEach(clearInterval);
+  }, [order?.id, open]);
 
   return (
     <main className="checkout">
       <div className="offer"><p className="kicker">IDEABASE membership</p><h1>ဆောင်းပါးအားလုံး ဖတ်ရှုခွင့်ရယူပါ</h1><p>ထုတ်ဝေထားသော လုပ်ငန်းသုတေသနအားလုံးကို ရက် ၃၀ ဖတ်ရှုနိုင်ပါသည်။</p></div>
-      {latest?.status === 'rejected' && <div className="error" role="alert"><strong>Your last payment was rejected.</strong><br />{latest.admin_note || 'No reason given.'}<br />You can submit again below.</div>}
-      <form onSubmit={review} noValidate>
-        <Step n={1} title="သင်၏ Membership"><div className="tile on"><strong>ရက် ၃၀ ဖတ်ရှုခွင့်</strong><span>4,500 MMK ($1)</span><small>တစ်ကြိမ်ပေးချေမှုသာ။ အလိုအလျောက် သက်တမ်းတိုးမည်မဟုတ်ပါ။</small></div></Step>
-        <Step n={2} title="ငွေပေးချေမည့် နည်းလမ်း">
-          <div className="tiles" role="radiogroup" aria-label="Wallet">{wallets.map(x => (
-            <label key={x.file} className={method === x.file ? 'tile on' : 'tile'}>
-              <input type="radio" name="method" value={x.file} checked={method === x.file} onChange={() => { setMethod(x.file); setMsg(''); }} />
-              <img src={`/payments/${x.file}.png`} alt="" /><strong>{x.name}</strong><span>4,500 MMK</span>
-            </label>))}</div>
-        </Step>
-        <Step n={3} title="ငွေလွှဲရန်">
-          {!w ? <p className="muted">အောက်ပါ KBZPay၊ WavePay သို့မဟုတ် AYA Pay ကို ရွေးချယ်ပါ။</p> : <>
-            <dl className="account">
-              <div><dt>{w.name} number</dt><dd>{w.account}</dd><button type="button" onClick={() => copy(w.account)}>{copied === w.account ? 'Copied' : 'Copy'}</button></div>
-              <div><dt>Account name</dt><dd>{w.holder}</dd></div>
-              <div><dt>Amount (MMK)</dt><dd>4,500</dd><button type="button" onClick={() => copy('4500')}>{copied === '4500' ? 'Copied' : 'Copy'}</button></div>
-            </dl>
-            <ol><li>Open {w.name} and choose to send money.</li><li>Enter the number and check the name is {w.holder}.</li><li>Send 4,500 MMK.</li><li>Save a screenshot of the receipt.</li></ol>
-          </>}
-        </Step>
-        <Step n={4} title="ငွေလွှဲပြေစာ တင်ရန်">
-          <label>Transaction reference<input name="txn_ref" value={txn} onChange={e => setTxn(e.target.value)} maxLength={64} autoComplete="off" /></label>
-          <div className={file ? 'drop has' : 'drop'}>
-            {preview && <img src={preview} alt="Your screenshot" />}
-            <strong>{file ? file.name : 'ငွေလွှဲပြေစာ Screenshot တင်ရန် နှိပ်ပါ'}</strong><br /><small>JPG, PNG or WEBP · max 5MB</small>
-            <input id="shot" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Payment screenshot" onChange={e => pick(e.target.files?.[0])} />
-          </div>
-        </Step>
-        {(msg || authError) && <p role="alert" className="error">{authError || msg}</p>}
-        <div className="paybar"><div><small>Total{w && ` · ${w.name}`}</small><strong>4,500 MMK</strong></div><button className="solid">ငွေပေးချေမှု တင်သွင်းရန်</button></div>
-      </form>
-      <p className="muted">ငွေပေးချေမှုတိုင်းကို လူကိုယ်တိုင် စစ်ဆေးအတည်ပြုပါသည်။ Admin အတည်ပြုပြီးပါက ရက် ၃၀ ဖတ်ရှုခွင့် ရရှိပါမည်။ သင်၏ Screenshot ကို လုံခြုံစွာ သိမ်းဆည်းထားပါသည်။</p>
-      {confirm && w && (
-        <dialog ref={d => { if (d && !d.open) d.showModal(); }} onCancel={e => { e.preventDefault(); if (!busy) setConfirm(false); }} aria-label="Confirm payment">
-          <h2>ငွေပေးချေမှု အချက်အလက် အတည်ပြုရန်</h2>
-          <dl className="account">{[['Wallet', w.name], ['Paid to', w.holder], ['Amount', '4,500 MMK'], ['Reference', txn.trim()]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <button className="solid wide-btn" disabled={busy} onClick={send}>{busy ? 'ပို့နေသည်…' : 'အတည်ပြုရန်'}</button>
-          <button className="wide-btn" disabled={busy} onClick={() => setConfirm(false)}>ပြန်သွားရန်</button>
-        </dialog>
-      )}
+      <section className="step"><h2><b>1</b>သင်၏ Membership</h2><div className="tile on"><strong>ရက် ၃၀ ဖတ်ရှုခွင့်</strong><span>4,500 MMK</span><small>တစ်ကြိမ်ပေးချေမှုသာ။ အလိုအလျောက် သက်တမ်းတိုးမည်မဟုတ်ပါ။</small></div></section>
+      <section className="step" aria-live="polite"><h2><b>2</b>MMQR ဖြင့် ပေးချေရန်</h2>
+        {order?.environment === 'sandbox' && <p className="kicker">Sandbox test · no real money</p>}
+        {open && img ? <div className="mmqr">
+          <img src={img} alt="MMQR payment code for 4,500 MMK" />
+          <strong>4,500 MMK</strong>
+          <p>သင်၏ Banking သို့မဟုတ် Wallet app ဖြင့် Scan ဖတ်ပါ။</p>
+          <p className="muted">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} · ငွေပေးချေမှုကို စောင့်နေသည်…</p>
+          <small>{order.id}</small>
+          <button className="wide-btn" disabled={busy} onClick={() => run(() => api(`/${order.id}/cancel`, 'POST'))}>ပယ်ဖျက်ရန်</button>
+        </div> : <>
+          {order && !open && order.status !== 'PAID' && <p className="error">{order.status === 'EXPIRED' ? 'QR သက်တမ်းကုန်သွားပါပြီ။' : order.status === 'CANCELLED' ? 'ငွေပေးချေမှုကို ပယ်ဖျက်ပြီးပါပြီ။' : 'ငွေပေးချေမှု မအောင်မြင်ပါ။'}</p>}
+          {order?.status === 'PAID' && <p role="status">ငွေပေးချေမှု အောင်မြင်ပါသည်။</p>}
+          <button className="solid wide-btn" disabled={busy} onClick={() => run(() => api('', 'POST'))}>{busy ? 'ခဏစောင့်ပါ…' : 'MMQR ထုတ်ရန်'}</button>
+        </>}
+        {msg && <p role="alert" className="error">{msg}</p>}
+      </section>
     </main>
   );
 }
